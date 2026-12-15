@@ -1,0 +1,545 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Facturero de joyería</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&family=IBM+Plex+Sans:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+/* Barra superior con pestañas; formulario a la izquierda y ticket de 80 mm a la derecha. Tipo de documento = color. */
+:root{
+  --bg:#f2f3f6;--surface:#ffffff;--field:#ffffff;--ink:#1a2130;--muted:#586175;--line:#d8dde6;
+  --accent:#8a6414;--accent-soft:#f3e8c9;--on:#ffffff;
+  --venta:#17795a;--compra:#1f5fa8;--pasa:#7440ab;--ok:#17795a;--danger:#b3261e;--paper-bg:#d9dce3;
+  --sans:'IBM Plex Sans',system-ui,-apple-system,'Segoe UI',sans-serif;--mono:'IBM Plex Mono',ui-monospace,Menlo,monospace;
+  color-scheme:light;
+}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){
+  --bg:#11151c;--surface:#192029;--field:#10151c;--ink:#e7eaf0;--muted:#9aa4b7;--line:#2b3443;
+  --accent:#e0b862;--accent-soft:#3a2f14;--on:#0d1117;
+  --venta:#4cc79f;--compra:#6aa8ee;--pasa:#b793e6;--ok:#4cc79f;--danger:#f08178;--paper-bg:#2a303b;color-scheme:dark}}
+:root[data-theme="dark"]{
+  --bg:#11151c;--surface:#192029;--field:#10151c;--ink:#e7eaf0;--muted:#9aa4b7;--line:#2b3443;
+  --accent:#e0b862;--accent-soft:#3a2f14;--on:#0d1117;
+  --venta:#4cc79f;--compra:#6aa8ee;--pasa:#b793e6;--ok:#4cc79f;--danger:#f08178;--paper-bg:#2a303b;color-scheme:dark}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+*{box-sizing:border-box}
+html,body{margin:0}
+body{background:var(--bg);color:var(--ink);font:14px/1.45 var(--sans);-webkit-font-smoothing:antialiased}
+button,input,select,textarea{font:inherit;color:inherit}
+h2{font-size:15px;margin:0 0 10px;font-weight:600}
+.wrap{max-width:1360px;margin:0 auto;padding:0 16px 48px}
+.top{display:flex;flex-wrap:wrap;align-items:center;gap:10px 28px;padding:16px 0 12px}
+.top h1{font-size:19px;margin:0;font-weight:600}
+.top h1 small{display:block;font-weight:400;font-size:12px;color:var(--muted)}
+.tabs{display:flex;gap:4px;flex-wrap:wrap}
+.tabs button{border:0;background:transparent;padding:8px 14px;border-radius:8px;cursor:pointer;color:var(--muted);font-weight:500}
+.tabs button[aria-selected="true"]{background:var(--surface);color:var(--ink);box-shadow:0 0 0 1px var(--line)}
+.shs{background:none;border:0;font:inherit;font-size:12px;cursor:pointer;color:var(--muted);padding:0 6px}.shs.ok{color:var(--ok)}.shs.bad{color:var(--danger);text-decoration:underline}
+#cxBox{display:none}body.standalone #cxBox{display:block}
+.conn{margin-left:auto;font-size:12px;color:var(--muted);display:flex;gap:6px;align-items:center}
+.dot{width:8px;height:8px;border-radius:50%;background:var(--muted)}
+.dot.ok{background:var(--ok)}.dot.bad{background:var(--danger)}
+.view{display:none}.view.on{display:block}
+.panel{background:var(--surface);border:1px solid var(--line);border-radius:12px;padding:16px}
+.grid-main{display:grid;grid-template-columns:minmax(0,1fr) 330px;gap:16px;align-items:start}
+@media(max-width:980px){.grid-main{grid-template-columns:minmax(0,1fr)}}
+.stack{display:grid;gap:16px}
+button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-visible{outline:2px solid var(--accent);outline-offset:1px}
+.seg{display:inline-flex;border:1px solid var(--line);border-radius:10px;padding:3px;gap:3px;background:var(--bg);flex-wrap:wrap}
+.seg button{border:0;background:transparent;padding:8px 18px;border-radius:7px;cursor:pointer;font-weight:500;color:var(--muted)}
+.seg button[aria-pressed="true"]{background:var(--tc,var(--accent));color:var(--on)}
+#f{--tc:var(--venta)}
+#f[data-tipo="compra"]{--tc:var(--compra)}
+#f[data-tipo="pasamano"]{--tc:var(--pasa)}
+.head{display:flex;flex-wrap:wrap;gap:12px 24px;align-items:center;justify-content:space-between;margin-bottom:14px}
+.numbox small{display:block;font-size:12px;color:var(--muted)}
+.bignum{font:600 30px/1.1 var(--mono);color:var(--tc)}
+.dt{font-size:13px;color:var(--muted)}
+.dt b{color:var(--ink);font-weight:500}
+.linkbtn{border:0;background:none;color:var(--accent);cursor:pointer;padding:0 4px;font-weight:500;text-decoration:underline}
+.fields{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:10px;margin-bottom:10px}
+.fld{display:block;min-width:0}
+.fld>span{display:block;font-size:12px;color:var(--muted);margin-bottom:3px}
+.fld input,.fld select,.fld textarea{width:100%;height:36px;padding:0 10px;border:1px solid var(--line);border-radius:6px;background:var(--field)}
+.fld textarea{height:auto;min-height:56px;padding:8px 10px;resize:vertical}
+#f .only{display:none}
+#f[data-tipo="venta"] .only-venta,#f[data-tipo="compra"] .only-compra,#f[data-tipo="pasamano"] .only-pasamano,
+#f[data-tipo="venta"] .only-pago,#f[data-tipo="compra"] .only-pago,#f[data-tipo="pasamano"][data-pagado="si"] .only-pago{display:block}
+#f{container-type:inline-size}
+.row{display:flex;flex-wrap:wrap;gap:10px 16px;align-items:end;margin-bottom:10px}
+.sec{margin:16px 0 6px;font-size:13px;font-weight:600;display:flex;justify-content:space-between;align-items:center;gap:10px}
+.lines{display:grid;gap:6px;margin-top:6px}
+.lh,.ln{display:grid;gap:6px;align-items:center;grid-template-columns:var(--cols)}
+.lines[data-tipo="venta"]{--cols:84px minmax(130px,1fr) 100px 50px 74px 98px 98px 108px 28px}
+.lines[data-tipo="compra"]{--cols:84px minmax(120px,1fr) 100px 104px 52px 78px 104px 112px 28px}
+.lines[data-tipo="pasamano"]{--cols:84px minmax(140px,1fr) 104px 52px 78px 28px}
+.lines[data-tipo="venta"] .c-clase,.lines[data-tipo="pasamano"] .c-clase,
+.lines[data-tipo="pasamano"] .c-precio,.lines[data-tipo="pasamano"] .c-total,.lines[data-tipo="pasamano"] .c-preciog,.lines[data-tipo="compra"] .c-preciog{display:none}
+.lines[data-tipo="venta"] .ln.svc .c-oro,.lines[data-tipo="venta"] .ln.svc .c-cant,.lines[data-tipo="venta"] .ln.svc .c-gramos,.lines[data-tipo="venta"] .ln.svc .c-precio,.lines[data-tipo="venta"] .ln.svc .c-preciog{display:none}
+.lines[data-tipo="venta"] .ln.svc .c-detalle{grid-column:2 / span 6}
+.ln.svc{background:var(--accent-soft);border-radius:8px;padding:4px}
+select.bad,input.bad{border-color:var(--danger)!important;box-shadow:0 0 0 2px color-mix(in srgb,var(--danger) 25%,transparent)}
+.lh{font-size:11.5px;color:var(--muted);padding:0 2px}
+.lh .c-total{text-align:right}
+.cell{display:block;min-width:0}
+.cell .lab{display:none}
+.cell input,.cell select{width:100%;height:36px;padding:0 8px;border:1px solid var(--line);border-radius:6px;background:var(--field)}
+.cell input.bad,.cell select.bad{border-color:var(--danger);box-shadow:0 0 0 2px color-mix(in srgb,var(--danger) 25%,transparent)}
+.req{color:var(--danger);font-weight:700}
+.cell select:disabled{opacity:.5}
+.c-total input{text-align:right;font-variant-numeric:tabular-nums}
+.xbtn{height:30px;width:28px;border:1px solid var(--line);border-radius:6px;background:var(--surface);cursor:pointer;color:var(--muted)}
+@container (max-width:840px){
+  .lh{display:none}
+  .ln{display:flex;flex-wrap:wrap;border:1px solid var(--line);border-radius:10px;padding:8px}
+  .cell{flex:1 1 130px}
+  .cell .lab{display:block;font-size:11.5px;color:var(--muted)}
+}
+.totals{display:flex;flex-wrap:wrap;gap:10px 22px;padding:12px 14px;border:1px solid var(--line);border-radius:10px;background:var(--bg);margin-top:12px}
+.totals small{display:block;color:var(--muted);font-size:11.5px}
+.totals b{font:600 16px var(--mono);font-variant-numeric:tabular-nums}
+.totals .grand b{font-size:21px;color:var(--tc)}
+.actions{display:flex;flex-wrap:wrap;gap:10px;margin-top:14px}
+.btn{height:38px;padding:0 16px;border-radius:8px;border:1px solid var(--line);background:var(--surface);cursor:pointer;font-weight:500}
+.btn.pri{background:var(--tc,var(--accent));border-color:transparent;color:var(--on)}
+.btn.sm{height:30px;padding:0 10px;font-size:13px}
+.btn:disabled{opacity:.55;cursor:default}
+.msg{min-height:20px;margin:10px 0 0;font-size:13px}
+.msg.err{color:var(--danger)}.msg.ok{color:var(--ok)}
+.help{margin-top:12px;font-size:13px;color:var(--muted)}
+.help summary{cursor:pointer;color:var(--ink);font-weight:500}
+.help ol{margin:6px 0 0;padding-left:20px}
+.tkbox{background:var(--paper-bg);border-radius:10px;padding:14px 8px;overflow:auto}
+.tkbox .tk{box-shadow:0 2px 10px rgba(0,0,0,.2)}
+.banner{margin:0 0 12px;padding:10px 14px;border-radius:10px;background:var(--accent-soft);border:1px solid var(--line);font-size:13px;display:none}
+.banner.on{display:block}
+.tblwrap{overflow-x:auto}
+.tbl{width:100%;border-collapse:collapse;font-variant-numeric:tabular-nums}
+.tbl th{font-size:12px;color:var(--muted);text-align:left;font-weight:500;padding:8px 10px;border-bottom:1px solid var(--line);white-space:nowrap}
+.tbl td{padding:9px 10px;border-bottom:1px solid var(--line);white-space:nowrap}
+.tbl .r{text-align:right}
+.tbl td.num,.tbl th.num{text-align:right}
+.tbl tr.sel td{background:var(--accent-soft)}
+.tbl tr.anul td{color:var(--muted);text-decoration:line-through}
+.tbl tr.click{cursor:pointer}
+.tbl tfoot td{font-weight:600}
+.pill{display:inline-block;padding:0 8px;border-radius:99px;font-size:12px;font-weight:500;border:1px solid currentColor;line-height:20px}
+.pill.venta{color:var(--venta)}.pill.compra{color:var(--compra)}.pill.pasamano{color:var(--pasa)}
+.filters{display:flex;flex-wrap:wrap;gap:10px;align-items:end;margin-bottom:12px}
+.note{font-size:13px;color:var(--muted);margin:10px 0 0}
+[hidden]{display:none!important}
+.prows{display:grid;gap:8px}
+.prow{display:flex;flex-wrap:wrap;gap:8px;align-items:end}
+.dvl{border:1px solid var(--line);border-radius:8px;padding:9px 10px;margin-top:8px;background:var(--field)}.dvl .t{font-weight:600;font-size:13.5px}.dvl .s{font-size:12px;color:var(--muted);margin:2px 0 6px}.dvl .prow{margin-top:4px}.dvl .pcell{flex:1 1 90px}
+.pcell{flex:1 1 150px;min-width:0}.pcell.pv{flex:0 1 150px}
+.pcell .lab{display:block;font-size:11.5px;color:var(--muted);margin-bottom:3px}
+.pcell select,.pcell input{width:100%;height:36px;padding:0 8px;border:1px solid var(--line);border-radius:6px;background:var(--field)}
+.pcell input{text-align:right;font-variant-numeric:tabular-nums}
+.pstat{margin:8px 0 0;font-size:13px;min-height:18px}.pstat.ok{color:var(--ok)}.pstat.bad{color:var(--danger)}
+.dl{display:grid;grid-template-columns:auto minmax(0,1fr);gap:4px 14px;margin:0 0 14px;font-size:13px}
+.dl dt{color:var(--muted)}.dl dd{margin:0;overflow-wrap:anywhere}
+.kpis{display:flex;flex-wrap:wrap;gap:12px;margin-bottom:14px}
+.kpi{flex:1 1 180px;border:1px solid var(--line);border-radius:10px;padding:10px 14px;background:var(--surface)}
+.kpi small{display:block;color:var(--muted);font-size:12px}
+.kpi b{font:600 20px var(--mono);font-variant-numeric:tabular-nums}
+.kpi.tot{border-color:var(--accent);background:var(--accent-soft)}
+.abl{display:flex;flex-wrap:wrap;gap:4px 10px;align-items:center;justify-content:space-between;padding:6px 0;border-bottom:1px solid var(--line);font-size:13px}
+.abl:last-of-type{border-bottom:0}
+.abl .t{flex:1 1 150px;min-width:0;overflow-wrap:anywhere}.abl .v{font:600 13px var(--mono);font-variant-numeric:tabular-nums}
+.tbl td.late{color:var(--danger);font-weight:600}
+.tbl td.wrapok{white-space:normal;min-width:150px}
+.tbl input.sini{width:130px;height:30px;padding:0 8px;border:1px solid var(--line);border-radius:6px;background:var(--field);text-align:right;font-variant-numeric:tabular-nums}
+.sub{display:block;font-size:11.5px;color:var(--muted)}
+.cfgform{max-width:760px}
+.empty{padding:20px;text-align:center;color:var(--muted)}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header class="top">
+    <h1>Facturero de joyería<small>Venta, compra y pasamano · ticket de 80 mm</small></h1>
+    <nav class="tabs" role="tablist" aria-label="Secciones">
+      <button type="button" role="tab" data-view="nueva" aria-selected="true">Nueva factura</button>
+      <button type="button" role="tab" data-view="hist" aria-selected="false">Historial</button>
+      <button type="button" role="tab" data-view="inv" aria-selected="false">Inventario</button>
+      <button type="button" role="tab" data-view="serv" aria-selected="false">Servicios</button>
+      <button type="button" role="tab" data-view="conta" aria-selected="false">Contabilidad</button>
+      <button type="button" role="tab" data-view="conf" aria-selected="false">Configuración</button>
+    </nav>
+    <div class="conn" aria-live="polite"><span class="dot" id="dot"></span><span id="conn">Conectando…</span><button type="button" class="shs" id="shStat" hidden></button></div>
+  </header>
+  <div class="banner" id="banner"></div>
+
+  <section class="view on" id="v-nueva">
+    <div class="grid-main">
+      <form class="panel" id="f" data-tipo="venta" novalidate>
+        <div class="head">
+          <div class="seg" id="tipoSeg" role="group" aria-label="Tipo de factura">
+            <button type="button" data-tipo="venta" aria-pressed="true">Venta</button>
+            <button type="button" data-tipo="compra" aria-pressed="false">Compra</button>
+            <button type="button" data-tipo="pasamano" aria-pressed="false">Pasamano</button>
+          </div>
+          <div class="numbox"><small id="nextLabel">Próximo número de venta</small><div class="bignum" id="nextNum">V-0001</div></div>
+          <div class="dt">
+            <div id="dtAuto">Fecha y hora: <b id="dtShow"></b> <button type="button" class="linkbtn" id="btnFecha">Cambiar</button></div>
+            <div id="dtEdit" class="row" style="display:none;margin:0">
+              <label class="fld"><span>Fecha</span><input type="date" id="fFecha"></label>
+              <label class="fld"><span>Hora</span><input type="time" id="fHora"></label>
+              <button type="button" class="linkbtn" id="btnFechaAuto">Usar fecha de hoy</button>
+            </div>
+          </div>
+        </div>
+
+        <div class="only only-pasamano" style="margin-bottom:10px">
+          <div class="seg" id="sentidoSeg" role="group" aria-label="Sentido del pasamano">
+            <button type="button" data-sentido="entrego" aria-pressed="true">Le voy a entregar</button>
+            <button type="button" data-sentido="recibo" aria-pressed="false">Voy a recibir de ellos</button>
+          </div>
+          <p class="note" id="sentidoNote" style="margin-top:6px"></p>
+        </div>
+
+        <div class="fields">
+          <label class="fld"><span id="lNombre">Cliente (Señor/es)</span><input id="tNombre" list="dlTerceros" autocomplete="off" placeholder="Consumidor final"></label>
+          <label class="fld only only-venta only-compra"><span>C.C. / NIT</span><input id="tDoc" autocomplete="off"></label>
+          <label class="fld"><span>Teléfono</span><input id="tTel" inputmode="tel" autocomplete="off"></label>
+          <label class="fld only only-venta only-compra"><span>Dirección</span><input id="tDir" autocomplete="off"></label>
+          <label class="fld"><span>Ciudad</span><input id="tCiudad" autocomplete="off"></label>
+          <label class="fld"><span id="lVend">Vendedor</span><select id="tVend"></select></label>
+        </div>
+        <datalist id="dlTerceros"></datalist>
+        <datalist id="dlCodigos"></datalist>
+        <datalist id="dlServ"></datalist>
+
+        <div class="row only only-compra">
+          <div class="fld"><span>El valor se calcula</span>
+            <div class="seg" id="modoSeg" role="group" aria-label="Cálculo del valor">
+              <button type="button" data-modo="pieza" aria-pressed="true">Por pieza</button>
+              <button type="button" data-modo="gramo" aria-pressed="false">Por gramo</button>
+            </div></div>
+        </div>
+
+        <div class="sec"><span id="secLineas">Productos</span><button type="button" class="btn sm" id="btnAdd">+ Agregar línea</button></div>
+        <div class="lines" id="lines" data-tipo="venta"></div>
+        <p class="msg" id="lnMsg" role="alert" style="margin:6px 0 0;min-height:0"></p>
+        <div class="totals" id="totals"></div>
+
+        <div class="only only-pasamano" id="pasaBox">
+          <div class="sec"><span>Valor y pago del pasamano</span></div>
+          <div class="fields">
+            <label class="fld"><span>Valor del pasamano (COP)</span><input id="pValor" inputmode="decimal" autocomplete="off" placeholder="Opcional"></label>
+            <label class="fld"><span>Medio de pago</span><select id="pMedio"><option value="">Sin elegir</option><option value="Efectivo">Efectivo</option><option value="Crédito">Crédito</option></select></label>
+            <label class="fld"><span>Plazo</span><select id="pPlazo"><option value="">Sin elegir</option><option value="Contado a 1 día">Contado a 1 día</option><option value="15 días">15 días</option><option value="30 días">30 días</option><option value="60 días">60 días</option></select></label>
+          </div>
+          <div class="fld"><span id="lPagado">¿Ya te pagaron?</span>
+            <div class="seg" id="pagoSeg" role="group" aria-label="¿Ya se pagó?">
+              <button type="button" data-pago="no" aria-pressed="true">No</button>
+              <button type="button" data-pago="si" aria-pressed="false">Sí</button>
+            </div></div>
+          <p class="note" id="pasaHint"></p>
+        </div>
+
+        <div class="only only-pago" id="pagosBox">
+          <div class="sec"><span>Formas de pago</span><button type="button" class="btn sm" id="btnAddPago">+ Agregar forma de pago</button></div>
+          <div class="prows" id="pagoRows"></div>
+          <p class="pstat" id="pagoStat" role="status"></p>
+        </div>
+
+        <label class="fld" style="margin-top:12px"><span>Notas (no se imprimen)</span><textarea id="fNotas" rows="2"></textarea></label>
+        <div class="actions">
+          <button type="button" class="btn pri" id="btnSavePrint">Guardar e imprimir</button>
+          <button type="button" class="btn" id="btnSave">Solo guardar</button>
+          <button type="button" class="btn" id="btnClear">Limpiar</button>
+        </div>
+        <p class="pstat bad" id="nvLock" role="status" hidden></p>
+        <p class="msg" id="msg" role="status"></p>
+        <details class="help">
+          <summary>Cómo imprimir en la DIG-E200I</summary>
+          <ol>
+            <li>Pulsa Guardar e imprimir: se guarda la factura y se descarga el ticket como archivo.</li>
+            <li>Abre el archivo descargado. Se abre sola la ventana de impresión (si no, pulsa Imprimir arriba del ticket).</li>
+            <li>Elige la impresora DIG-E200I, papel de 80 mm, márgenes en ninguno y escala al 100 %.</li>
+          </ol>
+        </details>
+      </form>
+      <aside class="panel">
+        <h2>Vista previa del ticket</h2>
+        <div class="tkbox"><div id="tkNew"></div></div>
+        <p class="note">Así sale en el papel de 80 mm. El número se confirma al guardar.</p>
+      </aside>
+    </div>
+  </section>
+
+  <section class="view" id="v-hist">
+    <div class="grid-main">
+      <div class="panel">
+        <div class="filters">
+          <label class="fld"><span>Vendedor</span><select id="hVendF"></select></label>
+          <label class="fld"><span>Tipo</span><select id="hTipo"><option value="">Todos</option><option value="venta">Venta</option><option value="compra">Compra</option><option value="pasamano">Pasamano</option></select></label>
+          <label class="fld" style="flex:1 1 200px"><span>Buscar por número, nombre o código</span><input id="hBuscar" autocomplete="off"></label>
+        </div>
+        <div class="tblwrap"><table class="tbl"><thead><tr><th>Nº</th><th>Tipo</th><th>Fecha</th><th>Tercero</th><th>Vendedor</th><th class="num">Gramos</th><th class="num">Total</th><th>Pago</th></tr></thead><tbody id="hBody"></tbody></table></div>
+        <div class="empty" id="hEmpty" style="display:none">Todavía no hay facturas guardadas.</div>
+      </div>
+      <aside class="panel">
+        <h2 id="hTitle">Detalle</h2>
+        <dl class="dl" id="hData"></dl>
+        <div id="hAbBox" hidden>
+          <div class="sec" style="margin-top:4px"><span id="hAbTitle">Abonos</span></div>
+          <p class="pstat" id="hAbStat" role="status"></p>
+          <div id="hAbList"></div>
+          <div id="hAbForm">
+            <div class="prow" style="margin-top:8px">
+              <label class="pcell pv"><span class="lab">Valor del abono</span><input id="abValor" inputmode="decimal" autocomplete="off"></label>
+              <label class="pcell"><span class="lab">Fecha</span><input type="date" id="abFecha" style="text-align:left"></label>
+            </div>
+            <div class="prow" style="margin-top:8px">
+              <label class="pcell"><span class="lab">Forma de pago</span><select id="abForma"></select></label>
+              <label class="pcell" id="abCuentaW"><span class="lab">Cuenta</span><select id="abCuenta"></select></label>
+            </div>
+            <div class="actions" style="margin-top:10px"><button type="button" class="btn sm pri" id="btnAbono" style="--tc:var(--pasa)">Registrar abono</button><button type="button" class="btn sm" id="btnAbSaldo">Abonar el saldo completo</button></div>
+          </div>
+          <p class="msg" id="abMsg" role="status"></p>
+        </div>
+        <div id="hDevBox" hidden>
+          <div class="sec" style="margin-top:4px"><span>Devoluciones</span></div>
+          <p class="pstat" id="hDevStat" role="status"></p>
+          <div id="hDevTbl" class="dvls"></div>
+          <div id="hDevList"></div>
+          <div id="hDevForm">
+            <div class="prow" style="margin-top:8px">
+              <label class="pcell"><span class="lab">Fecha de la devolución</span><input type="date" id="dvFecha" style="text-align:left"></label>
+              <label class="pcell pv"><span class="lab">Valor devuelto (opcional)</span><input id="dvValor" inputmode="decimal" autocomplete="off"></label>
+            </div>
+            <p class="note" style="margin:6px 0 0">Escribe cuántas piezas te devuelven en cada línea (los gramos se calculan y puedes ajustarlos). Si les descuentas dinero por lo devuelto, escríbelo en "Valor devuelto": baja el saldo pendiente del pasamano.</p>
+            <div class="actions" style="margin-top:10px"><button type="button" class="btn sm pri" id="btnDev" style="--tc:var(--pasa)">Registrar devolución</button><button type="button" class="btn sm" id="btnDevTodo">Devolver todo lo pendiente</button></div>
+          </div>
+          <p class="msg" id="devMsg" role="status"></p>
+        </div>
+        <div id="hEdit" style="display:none">
+          <div class="sec" style="margin-top:4px"><span id="hEditTitle">Editar pago y vendedor</span></div>
+          <div id="hPasaBox" hidden>
+            <div class="fields" style="grid-template-columns:repeat(auto-fit,minmax(120px,1fr));margin:6px 0 0">
+              <label class="fld"><span>Valor (COP)</span><input id="hValor" inputmode="decimal" autocomplete="off"></label>
+              <label class="fld"><span>Medio de pago</span><select id="hMedio"><option value="">Sin elegir</option><option value="Efectivo">Efectivo</option><option value="Crédito">Crédito</option></select></label>
+              <label class="fld"><span>Plazo</span><select id="hPlazo"><option value="">Sin elegir</option><option value="Contado a 1 día">Contado a 1 día</option><option value="15 días">15 días</option><option value="30 días">30 días</option><option value="60 días">60 días</option></select></label>
+            </div>
+          </div>
+          <div id="hPagosBox">
+            <div class="sec" style="margin:8px 0 6px"><span>Formas de pago</span><button type="button" class="btn sm" id="hAddPago">+ Agregar</button></div>
+            <div class="prows" id="hPagoRows"></div>
+            <p class="pstat" id="hPagoStat" role="status"></p>
+          </div>
+          <label class="fld" style="margin:10px 0"><span id="lHVend">Vendedor</span><select id="hVend"></select></label>
+          <button type="button" class="btn sm" id="btnHEdit">Guardar cambios</button>
+        </div>
+        <p class="pstat bad" id="hLock" role="status" hidden>Este día está cerrado: la factura no se puede anular ni editar. Reabre el cierre en Contabilidad si necesitas cambiarla.</p>
+        <div class="actions" id="hActions" style="display:none">
+          <button type="button" class="btn pri" id="btnRe" style="--tc:var(--accent)">Reimprimir</button>
+          <button type="button" class="btn" id="btnAnular">Anular</button>
+        </div>
+        <p class="msg" id="hMsg" role="status"></p>
+        <div class="tkbox"><div id="tkHist"></div></div>
+      </aside>
+    </div>
+  </section>
+
+  <section class="view" id="v-serv">
+    <div class="panel">
+      <div class="filters">
+        <label class="fld"><span>Período</span><select id="svPer"><option value="hoy">Hoy</option><option value="mes" selected>Este mes</option><option value="mespas">Mes pasado</option><option value="todo">Todo</option></select></label>
+        <label class="fld"><span>Servicio</span><select id="svServ"></select></label>
+        <label class="fld"><span>Vendedor</span><select id="svVend"></select></label>
+        <div class="actions" style="margin:0 0 0 auto"><button type="button" class="btn" id="btnCsvS">Descargar servicios (CSV)</button></div>
+      </div>
+      <div class="kpis" id="svKpis"></div>
+      <h2>Por servicio</h2>
+      <div class="tblwrap"><table class="tbl" id="svPorServ"></table></div>
+      <h2 style="margin-top:20px">Por vendedor</h2>
+      <div class="tblwrap"><table class="tbl" id="svPorVend"></table></div>
+      <h2 style="margin-top:20px">Detalle</h2>
+      <div class="tblwrap"><table class="tbl" id="svDet"></table></div>
+      <p class="note" id="svNote"></p>
+      <p class="msg" id="svMsg" role="status"></p>
+    </div>
+  </section>
+
+  <section class="view" id="v-inv">
+    <div class="panel">
+      <div class="filters">
+        <div class="fld"><span>Mostrar</span>
+          <div class="seg" id="iFiltro" role="group" aria-label="Filtro del inventario">
+            <button type="button" data-f="stock" aria-pressed="true">En inventario</button>
+            <button type="button" data-f="todo" aria-pressed="false">Todo</button>
+            <button type="button" data-f="neg" aria-pressed="false">Salieron sin entrada</button>
+          </div></div>
+        <label class="fld" style="flex:1 1 200px"><span>Buscar por código o producto</span><input id="iBuscar" autocomplete="off"></label>
+        <div class="actions" style="margin:0 0 0 auto"><button type="button" class="btn" id="btnCsvI">Descargar inventario (CSV)</button></div>
+      </div>
+      <div class="kpis" id="iKpis"></div>
+      <h2>Piezas</h2>
+      <div class="tblwrap"><table class="tbl" id="iTabla"></table></div>
+      <p class="note" id="iNote"></p>
+      <div class="sec" style="margin-top:20px"><h2 id="iMovTitle" style="margin:0">Movimientos</h2><button type="button" class="linkbtn" id="iClear" hidden>Ver todos</button></div>
+      <div class="tblwrap"><table class="tbl" id="iMov"></table></div>
+      <p class="msg" id="iMsg" role="status"></p>
+    </div>
+  </section>
+
+  <section class="view" id="v-conta">
+    <div class="panel">
+      <div class="filters">
+        <div class="fld"><span>Período</span>
+          <div class="seg" id="perSeg" role="group" aria-label="Período">
+            <button type="button" data-per="hoy" aria-pressed="false">Hoy</button>
+            <button type="button" data-per="mes" aria-pressed="true">Este mes</button>
+            <button type="button" data-per="mespas" aria-pressed="false">Mes pasado</button>
+            <button type="button" data-per="todo" aria-pressed="false">Todo</button>
+            <button type="button" data-per="rango" aria-pressed="false">Rango</button>
+          </div></div>
+        <label class="fld" id="rDesde" style="display:none"><span>Desde</span><input type="date" id="cDesde"></label>
+        <label class="fld" id="rHasta" style="display:none"><span>Hasta</span><input type="date" id="cHasta"></label>
+        <div class="actions" style="margin:0 0 0 auto"><button type="button" class="btn" id="btnCsvP">Descargar pagos (CSV)</button><button type="button" class="btn" id="btnCsv">Descargar movimientos (CSV)</button></div>
+      </div>
+      <h2 style="margin-top:6px">Cierre del día</h2>
+      <p class="pstat" id="clStat" role="status"></p>
+      <div id="clForm">
+        <div class="fields" style="grid-template-columns:repeat(auto-fit,minmax(180px,1fr))">
+          <label class="fld"><span>Día que vas a cerrar</span><input type="date" id="clFecha"></label>
+          <label class="fld"><span>Nota (opcional)</span><input id="clNota" autocomplete="off" placeholder="Ej: faltó contar la caja menor"></label>
+        </div>
+        <div class="tblwrap"><table class="tbl" id="clTbl"></table></div>
+        <div class="actions" style="margin-top:10px"><button type="button" class="btn pri" id="btnCierre" style="--tc:var(--accent)">Cerrar día</button></div>
+      </div>
+      <div class="actions" style="margin-top:6px"><button type="button" class="btn sm" id="btnReabrir" hidden>Reabrir el último cierre</button></div>
+      <p class="msg" id="clMsg" role="status"></p>
+      <p class="note" id="clNote"></p>
+      <h3 style="margin:14px 0 4px;font-size:14px">Cierres anteriores</h3>
+      <div class="tblwrap"><table class="tbl" id="clHist"></table></div>
+      <div id="clDet"></div>
+      <div class="kpis" id="kpis" style="margin-top:18px"></div>
+      <div class="kpis" id="kpisStock"></div>
+      <h2>Cuánto debes tener en cada cuenta</h2>
+      <div class="tblwrap"><table class="tbl" id="cSaldos"></table></div>
+      <p class="note" id="cSaldosNote"></p>
+      <h2 style="margin-top:20px">Existencias de gramos</h2>
+      <div class="tblwrap"><table class="tbl" id="cStock"></table></div>
+      <h2 style="margin-top:20px">Existencias al cierre de cada día</h2>
+      <div class="tblwrap"><table class="tbl" id="cStockDia"></table></div>
+      <p class="note" id="cStockNote"></p>
+      <h2 style="margin-top:20px">Dinero por efectivo y cuenta (del período)</h2>
+      <div class="tblwrap"><table class="tbl" id="cCash"></table></div>
+      <p class="note" id="cCashNote"></p>
+      <h2 style="margin-top:20px">Pasamanos pendientes</h2>
+      <div class="tblwrap"><table class="tbl" id="cPend"></table></div>
+      <p class="note" id="cPendNote"></p>
+      <h2 style="margin-top:20px">Gramos pendientes en otras joyerías</h2>
+      <div class="tblwrap"><table class="tbl" id="cPendG"></table></div>
+      <p class="note" id="cPendGNote"></p>
+      <h2 style="margin-top:20px">Vendido por vendedor</h2>
+      <div class="tblwrap"><table class="tbl" id="cVend"></table></div>
+      <h2 style="margin-top:20px">Vendido por vendedor, por día</h2>
+      <div class="tblwrap"><table class="tbl" id="cVendDia"></table></div>
+      <p class="note" id="cVendNote"></p>
+      <h2 style="margin-top:20px">Libro de gramos</h2>
+      <div class="tblwrap"><table class="tbl" id="cMatrix"></table></div>
+      <p class="note" id="cNote"></p>
+      <h2 style="margin-top:20px">Por día</h2>
+      <div class="tblwrap"><table class="tbl" id="cDays"></table></div>
+      <p class="note" id="cDaysNote"></p>
+      <p class="msg" id="cMsg" role="status"></p>
+    </div>
+  </section>
+
+  <section class="view" id="v-conf">
+    <div class="panel cfgform">
+      <h2>Datos que salen en el ticket</h2>
+      <div class="fields">
+        <label class="fld"><span>Nombre de la joyería</span><input id="cfNombre" autocomplete="off"></label>
+        <label class="fld"><span>NIT</span><input id="cfNit" autocomplete="off"></label>
+        <label class="fld"><span>Dirección</span><input id="cfDir" autocomplete="off"></label>
+        <label class="fld"><span>Ciudad</span><input id="cfCiudad" autocomplete="off"></label>
+        <label class="fld"><span>Teléfono</span><input id="cfTel" autocomplete="off"></label>
+        <label class="fld"><span>Ancho imprimible (mm)</span><input id="cfAncho" inputmode="numeric" placeholder="72"></label>
+      </div>
+      <label class="fld"><span>Mensaje bajo el título (solo en ventas)</span><textarea id="cfTop" rows="5" placeholder="Escribe aquí el mensaje, por ejemplo la garantía. Sale debajo del número y la fecha."></textarea></label>
+      <label class="fld" style="margin-top:10px"><span>Mensaje al pie del ticket</span><textarea id="cfPie" rows="4" placeholder="Documento provisional. Puedes escribir varias líneas (redes sociales, dirección…)."></textarea></label>
+      <h2 style="margin-top:18px">Vendedores</h2>
+      <p class="note" style="margin-top:0">Uno por línea. Esta lista es la que eliges en cada factura (campo Vendedor) y con la que se filtra el Historial y se calcula cuánto vendió cada uno por día en Contabilidad. Si quitas a alguien, sus facturas anteriores conservan su nombre.</p>
+      <div class="fields" style="grid-template-columns:repeat(auto-fit,minmax(240px,1fr))">
+        <label class="fld"><span>Vendedores</span><textarea id="cfVend" rows="5" placeholder="Por ejemplo: Natalia, Ana, Luis"></textarea></label>
+      </div>
+      <h2 style="margin-top:18px">Servicios</h2>
+      <p class="note" style="margin-top:0">Uno por línea. En una venta, cuando en el código escribes SERVICIO, la línea solo pide qué servicio es (puedes elegir de esta lista o escribir otro) y su valor, y el vendedor pasa a ser obligatorio.</p>
+      <div class="fields" style="grid-template-columns:repeat(auto-fit,minmax(240px,1fr))">
+        <label class="fld"><span>Lista de servicios</span><textarea id="cfServ" rows="6"></textarea></label>
+      </div>
+      <h2 style="margin-top:18px">Pagos</h2>
+      <p class="note" style="margin-top:0">Una por línea. Las cuentas de esta lista son las que podrás elegir en cada pago. Con Efectivo no se pide cuenta; con cualquier otra forma sí.</p>
+      <div class="fields" style="grid-template-columns:repeat(auto-fit,minmax(240px,1fr))">
+        <label class="fld"><span>Formas de pago</span><textarea id="cfFormas" rows="6"></textarea></label>
+        <label class="fld"><span>Cuentas (banco, billetera)</span><textarea id="cfCuentas" rows="6" placeholder="Por ejemplo: Bancolombia ahorros, Nequi, Daviplata"></textarea></label>
+      </div>
+      <h2 style="margin-top:18px">Gramos iniciales</h2>
+      <p class="note" style="margin-top:0">Los gramos que tenías antes de empezar a registrar en esta app. Desde ahí, cada compra y cada pasamano recibido los suma, y cada venta y cada pasamano entregado los resta. El resultado se ve en Contabilidad, en "Existencias de gramos".</p>
+      <div class="fields" style="grid-template-columns:repeat(auto-fit,minmax(150px,1fr))">
+        <label class="fld"><span>Oro nacional (g)</span><input id="cfGNac" inputmode="decimal" autocomplete="off" placeholder="0,00"></label>
+        <label class="fld"><span>Oro italiano (g)</span><input id="cfGIta" inputmode="decimal" autocomplete="off" placeholder="0,00"></label>
+        <label class="fld"><span>Material (g)</span><input id="cfGMat" inputmode="decimal" autocomplete="off" placeholder="0,00"></label>
+        <label class="fld"><span>Chatarra (g)</span><input id="cfGCha" inputmode="decimal" autocomplete="off" placeholder="0,00"></label>
+      </div>
+      <p class="note" style="margin-top:6px">Estos gramos y los saldos de cuentas solo sirven hasta el primer cierre de día. Después del cierre, el día siguiente arranca con lo que contaste al cerrar.</p>
+      <div id="cxBox">
+      <h2 style="margin-top:18px">Conexión con Google Sheets</h2>
+      <p class="note" style="margin-top:0">Tus facturas, cierres y configuración se guardan en tu hoja de Google (en la hoja oculta <b>_Datos</b>) y se muestran ordenados en <b>Facturas</b>, <b>Lineas</b>, <b>Pagos</b>, <b>Contabilidad</b> y las demás. No escribas ni borres filas en esas hojas: se reescriben solas.</p>
+      <p class="note" id="cxInfo"></p>
+      <div class="actions" style="margin-top:6px"><button type="button" class="btn" id="btnCxSync">Sincronizar ahora</button><button type="button" class="btn" id="btnCxRebuild">Reconstruir hojas</button><button type="button" class="btn" id="btnCxCopy">Copiar enlace de conexión</button><button type="button" class="btn" id="btnCxOut">Desconectar este equipo</button></div>
+      <p class="msg" id="cxMsg" role="status"></p>
+      </div>
+      <h2 style="margin-top:18px">Numeración</h2>
+      <p class="note" style="margin-top:0">El próximo número es el mayor ya guardado más uno. Si escribes un número inicial más alto, la numeración arranca ahí.</p>
+      <div class="fields">
+        <label class="fld"><span>Ventas, empezar en</span><input id="cfStartV" inputmode="numeric" placeholder="1"></label>
+        <label class="fld"><span>Compras, empezar en</span><input id="cfStartC" inputmode="numeric" placeholder="1"></label>
+        <label class="fld"><span>Pasamanos, empezar en</span><input id="cfStartP" inputmode="numeric" placeholder="1"></label>
+      </div>
+      <div class="actions"><button type="button" class="btn pri" id="btnCfg" style="--tc:var(--accent)">Guardar configuración</button></div>
+      <p class="msg" id="cfMsg" role="status"></p>
+      <h2 style="margin-top:22px">Respaldo</h2>
+      <p class="note" style="margin-top:0">Descarga una copia de todas tus facturas, cierres de día y configuración, y guárdala en un lugar seguro (correo, Drive, un USB). También sirve para pasar tus datos a otra instalación.</p>
+      <div class="actions"><button type="button" class="btn" id="btnRespD">Descargar respaldo</button></div>
+      <div class="fields" style="grid-template-columns:repeat(auto-fit,minmax(260px,1fr));margin-top:12px">
+        <label class="fld"><span>Restaurar desde un respaldo (.json o .jsonl)</span><input type="file" id="rbFile" accept=".json,.jsonl,application/json,text/plain"></label>
+      </div>
+      <label class="note" style="display:flex;gap:8px;align-items:center;margin:8px 0 0"><input type="checkbox" id="rbCfg"> También restaurar la configuración (cuentas, vendedores, mensajes, gramos iniciales)</label>
+      <div class="actions"><button type="button" class="btn" id="btnRestOk" hidden>Confirmar restauración</button></div>
+      <p class="msg" id="rbMsg" role="status"></p>
+    </div>
+  </section>
+</div>
+<style>
+body.locked{overflow:hidden}
+.lg{position:fixed;inset:0;z-index:100;display:flex;align-items:center;justify-content:center;background:var(--bg);padding:20px;font-family:var(--sans);color:var(--ink);overflow:auto}
+.lg[hidden]{display:none}
+.lg-card{width:100%;max-width:440px;background:var(--surface);border:1px solid var(--line);border-radius:14px;padding:26px;display:flex;flex-direction:column;gap:12px}
+.lg-card h1,.lg-card h2{margin:0;font-size:20px}
+.lg-card p{margin:0;color:var(--muted);font-size:14px;line-height:1.45}
+.lg-card label{display:flex;flex-direction:column;gap:4px;font-size:13px;color:var(--muted)}
+.lg-card input{height:40px;border:1px solid var(--line);border-radius:8px;padding:0 10px;background:var(--field);color:var(--ink);font:inherit;font-size:15px}
+.lg-card code{background:var(--accent-soft);padding:1px 5px;border-radius:4px;font-family:var(--mono);font-size:12px}
+</style>
+<div class="lg" id="login">
+  <form class="lg-card" id="lgForm" novalidate>
+    <h1>Facturero de joyería</h1>
+    <p>Conecta la app con tu hoja de Google. Solo se hace una vez por equipo; los pasos están en el archivo <code>README.md</code>.</p>
+    <label>URL de la aplicación web (termina en /exec)<input id="cxUrl" type="url" autocomplete="off" spellcheck="false" placeholder="https://script.google.com/macros/s/…/exec"></label>
+    <label>Clave (la que pusiste en el script)<input id="cxTok" type="password" autocomplete="off" spellcheck="false"></label>
+    <button type="submit" class="btn pri" id="cxBtn" style="--tc:var(--accent)">Conectar</button>
+    <p class="msg" id="lgMsg" role="alert"></p>
+  </form>
+</div>
+<script type="module" src="boot.js"></script>
+</body>
+</html>
