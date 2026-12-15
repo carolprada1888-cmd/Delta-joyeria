@@ -31,7 +31,7 @@ async function rpc(conn, payload, ms) {
     if (!r.ok && !txt) throw new ErrRed('Google respondió con el error ' + r.status + '.');
   } catch (e) {
     if (e instanceof ErrRed) throw e;
-    throw new ErrRed(e && e.name === 'AbortError' ? 'Google tardó demasiado en responder.' : 'Sin conexión con Google. Revisa tu internet.');
+    throw new ErrRed(e && e.name === 'AbortError' ? 'Google tardó demasiado en responder.' : navigator.onLine === false ? 'Sin conexión con Google. Revisa tu internet.' : 'La app no logró comunicarse con el script de Google (tu internet puede estar bien). Casi siempre es porque la implementación no tiene «Quién tiene acceso: Cualquier persona», o la URL no es la /exec completa. Abre esa URL en otra pestaña: debe mostrar un texto que dice "Facturero conectado".');
   } finally { clearTimeout(tm); }
   let j;
   try { j = JSON.parse(txt); } catch (e) {
