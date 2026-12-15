@@ -1,9 +1,12 @@
 // Arranque de la versión independiente: la base de datos es tu hoja de Google (a través de un script de Apps Script).
 // Expone a la app (app.js) la misma interfaz que usa dentro de Claude: claude.use('db') y claude.use('downloads').
 const $ = s => document.querySelector(s);
-const KEY = 'facturero_conn';      // formato anterior (una sola joyería); se migra solo
-const KEYS = 'facturero_conns';    // varias joyerías: {activa, lista: [{id, url, token, nombre}]}
-const KTAB = 'facturero_tab';      // joyería abierta en esta pestaña (sessionStorage): al recargar no cambia sola
+// Cada app (cada carpeta de GitHub Pages) guarda su conexión por separado: dos joyerías en la misma cuenta de GitHub
+// comparten el dominio del navegador, y sin esto compartirían también la hoja a la que están conectadas.
+const NS = location.pathname.replace(/[^\/]*$/, '') || '/';
+const KEY = 'facturero_conn@' + NS;            // conexión de ESTA app
+const KEY_VIEJA = 'facturero_conn';            // versión anterior: una sola conexión para todas las apps del dominio
+const KEY_NO = 'facturero_vieja_no@' + NS;     // esta app ya dijo "no es mía" a la conexión vieja
 const URL_RE = /^https:\/\/script\.google\.com\/(a\/macros\/[^\/\s]+\/|macros\/)s\/[^\/\s]+\/exec$/;
 const POLL_MS = 20000;
 
@@ -13,35 +16,9 @@ const setMsg = (t, ok) => { lgMsg.textContent = t || ''; lgMsg.className = 'msg'
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
 
-const idDe = url => hash(url);
-function leerConns() {
-  let o = null; try { o = JSON.parse(localStorage.getItem(KEYS) || 'null'); } catch (e) { /* nada */ }
-  if (!o || !Array.isArray(o.lista)) o = {activa: '', lista: []};
-  o.lista = o.lista.filter(c => c && URL_RE.test(c.url) && c.token).map(c => ({id: idDe(c.url), url: c.url, token: c.token, nombre: c.nombre || ''}));
-  if (!o.lista.length) {        // migración: la conexión única de la versión anterior
-    try { const v = JSON.parse(localStorage.getItem(KEY) || 'null'); if (v && URL_RE.test(v.url) && v.token) { o.lista.push({id: idDe(v.url), url: v.url, token: v.token, nombre: ''}); o.activa = idDe(v.url); } } catch (e) { /* nada */ }
-  }
-  if (!o.lista.some(c => c.id === o.activa)) o.activa = o.lista.length ? o.lista[0].id : '';
-  return o;
-}
-const guardarConns = o => { try { localStorage.setItem(KEYS, JSON.stringify(o)); localStorage.removeItem(KEY); } catch (e) { /* nada */ } };
-const tabId = () => { try { return sessionStorage.getItem(KTAB) || ''; } catch (e) { return ''; } };
-const setTab = id => { try { if (id) sessionStorage.setItem(KTAB, id); else sessionStorage.removeItem(KTAB); } catch (e) { /* nada */ } };
-const loadConn = () => { const o = leerConns(), t = tabId(); return o.lista.find(c => c.id === t) || o.lista.find(c => c.id === o.activa) || null; };
-function saveConn(c, nombre) {
-  const o = leerConns(), id = idDe(c.url), i = o.lista.findIndex(x => x.id === id);
-  const e = {id, url: c.url, token: c.token, nombre: nombre || (i >= 0 ? o.lista[i].nombre : '')};
-  if (i >= 0) o.lista[i] = e; else o.lista.push(e);
-  o.activa = id; guardarConns(o); setTab(id);
-}
-function abrirJoyeria(id) { const o = leerConns(); if (!o.lista.some(c => c.id === id)) return; o.activa = id; guardarConns(o); setTab(id); location.reload(); }
-async function quitarJoyeria(id, borrarCopia = true) {
-  const o = leerConns(); o.lista = o.lista.filter(c => c.id !== id);
-  if (o.activa === id) o.activa = o.lista.length ? o.lista[0].id : '';
-  guardarConns(o); if (tabId() === id) setTab('');
-  if (borrarCopia) await idbClear('facturero-' + id);
-}
-const nombreDe = (c, i) => c.nombre || 'Joyería ' + (i + 1);
+const loadConn = () => { try { const c = JSON.parse(localStorage.getItem(KEY) || 'null'); return c && URL_RE.test(c.url) && c.token ? c : null; } catch (e) { return null; } };
+const leerVieja = () => { try { const c = JSON.parse(localStorage.getItem(KEY_VIEJA) || 'null'); return c && URL_RE.test(c.url) && c.token ? c : null; } catch (e) { return null; } };
+const saveConn = c => { try { localStorage.setItem(KEY, JSON.stringify(c)); } catch (e) { /* nada */ } };
 
 // ---------- Llamadas al script ----------
 class ErrRed extends Error {}      // sin internet / sin respuesta: se puede reintentar
@@ -291,15 +268,6 @@ function arrancar(conn, nombreHoja) {
   window.claude = {use: async n => (n === 'db' ? D.db : n === 'downloads' ? dl : null)};
   showLogin(false);
   document.body.classList.add('standalone');
-  const miId = idDe(conn.url), ent0 = leerConns().lista.find(c => c.id === miId);
-  const miNombre = nombreHoja || (ent0 && ent0.nombre) || '';
-  const hayVarias = () => leerConns().lista.length > 1 && !!miNombre;
-  if (hayVarias()) document.title = miNombre + ' · ' + document.title;
-  // El nombre de la joyería va en su propio texto, junto al estado: la app reescribe el estado y no debe borrarlo.
-  const cn0 = $('#conn'), nmEl = document.createElement('b'); nmEl.id = 'cxName'; nmEl.style.cssText = 'margin-left:4px;font-size:12px';
-  if (cn0) cn0.insertAdjacentElement('afterend', nmEl);
-  const pintarNombre = () => { nmEl.textContent = hayVarias() ? '· ' + miNombre : ''; };
-  pintarNombre();
   const chip = $('#shStat');
   const proy = (e, m) => { if (!chip) return; if (e === 'ok') { chip.hidden = true; chip.textContent = ''; return; } chip.hidden = false; chip.className = 'shs' + (e === 'error' ? ' bad' : ''); chip.textContent = e === 'error' ? 'Hojas: reintentar' : 'Hojas: actualizando…'; chip.title = m || ''; };
   D.onProy(proy);
@@ -313,36 +281,7 @@ function arrancar(conn, nombreHoja) {
   if (chip) chip.addEventListener('click', () => D.proyectar(false));
   const info = $('#cxInfo'), cxMsg = $('#cxMsg');
   const say = (t, k) => { if (cxMsg) { cxMsg.textContent = t || ''; cxMsg.className = 'msg' + (t ? (k ? ' ' + k : '') : ''); } };
-  if (info) info.textContent = 'Conectado' + (miNombre ? ' a la hoja "' + miNombre + '"' : '') + '.';
-  const pintarJoyerias = () => {
-    if (!info) return;
-    let box = $('#cxStores'); if (!box) { box = document.createElement('div'); box.id = 'cxStores'; info.insertAdjacentElement('afterend', box); }
-    box.textContent = ''; pintarNombre();
-    const mk = (tag, txt, css) => { const e = document.createElement(tag); if (txt) e.textContent = txt; if (css) e.style.cssText = css; return e; };
-    box.append(mk('h3', 'Joyerías en este equipo', 'margin:12px 0 4px;font-size:14px'));
-    box.append(mk('p', 'Cada joyería es una hoja de Google distinta, con su propio script y su clave: sus facturas, su numeración y su contabilidad no se mezclan. Mira arriba, junto al punto verde, a cuál estás conectado antes de facturar.', 'font-size:13px;color:var(--muted);margin:0 0 6px'));
-    const w = mk('div'); w.className = 'tblwrap'; const t = mk('table'); t.className = 'tbl'; const tb = mk('tbody');
-    leerConns().lista.forEach((c, i) => {
-      const tr = mk('tr'), a = mk('td'), z = mk('td'); z.style.textAlign = 'right';
-      a.textContent = nombreDe(c, i) + (c.id === miId ? '  (en uso)' : '');
-      if (c.id !== miId) {
-        const ab = mk('button', 'Abrir'); ab.type = 'button'; ab.className = 'btn'; ab.addEventListener('click', () => abrirJoyeria(c.id));
-        const qb = mk('button', 'Quitar de este equipo'); qb.type = 'button'; qb.className = 'btn'; qb.style.marginLeft = '6px';
-        qb.addEventListener('click', async () => {
-          if (!window.confirm('¿Quitar "' + nombreDe(c, i) + '" de este equipo? Sus datos siguen en su hoja de Google; solo se borra la conexión y la copia de este navegador.')) return;
-          await quitarJoyeria(c.id); pintarJoyerias();
-        });
-        z.append(ab, qb);
-      }
-      tr.append(a, z); tb.append(tr);
-    });
-    t.append(tb); w.append(t); box.append(w);
-    const ad = mk('div', '', 'margin-top:6px'); ad.className = 'actions';
-    const nb = mk('button', 'Agregar otra joyería'); nb.type = 'button'; nb.className = 'btn';
-    nb.addEventListener('click', () => { try { sessionStorage.setItem('facturero_agregar', '1'); } catch (e) { /* nada */ } location.reload(); });
-    ad.append(nb); box.append(ad);
-  };
-  pintarJoyerias();
+  if (info) info.textContent = 'Conectado' + (nombreHoja ? ' a la hoja "' + nombreHoja + '"' : '') + '.';
   const on = (id, fn) => { const b = $(id); if (b) b.addEventListener('click', fn); };
   on('#btnCxSync', async () => { say('Sincronizando…'); try { await D.sync(); say('Datos al día.', 'ok'); } catch (e) { say(e.message, 'err'); } });
   on('#btnCxRebuild', async () => { say('Reconstruyendo las hojas… puede tardar un poco.'); try { await D.proyectar(true); say('Hojas reconstruidas.', 'ok'); } catch (e) { say(e.message, 'err'); } });
@@ -352,23 +291,27 @@ function arrancar(conn, nombreHoja) {
     catch (e) { window.prompt('Copia este enlace (da acceso total a tus datos):', t); }
   });
   on('#btnCxOut', async () => {
-    if (!window.confirm('¿Quitar ' + (miNombre ? '"' + miNombre + '"' : 'esta joyería') + ' de este equipo? Tus datos siguen en Google Sheets; solo se borra la conexión y la copia de este navegador.')) return;
-    await D.borrarCache(); await quitarJoyeria(miId, false); location.reload();
+    if (!window.confirm('¿Desconectar este equipo? Tus datos siguen en Google Sheets; solo se borra la copia de este navegador.')) return;
+    try { localStorage.removeItem(KEY); } catch (e) { /* nada */ }
+    await D.borrarCache(); location.reload();
   });
   window.__cx = D;
   const s = document.createElement('script'); s.src = 'app.js?v=28bc41e6'; document.body.append(s);
   D.iniciar();
 }
 
-function pintarLogin(agregando) {
-  const viejo = $('#lgStores'); if (viejo) viejo.remove();
-  const o = leerConns(); if (!o.lista.length) return;
-  const caja = document.createElement('div'); caja.id = 'lgStores'; caja.style.cssText = 'display:flex;flex-direction:column;gap:6px;margin-top:6px';
-  const t = document.createElement('p'); t.textContent = agregando ? 'Para agregar otra joyería, pega arriba su URL y su clave. O abre una de las ya guardadas:' : 'Joyerías guardadas en este equipo:';
-  caja.append(t);
-  o.lista.forEach((c, i) => { const b = document.createElement('button'); b.type = 'button'; b.className = 'btn'; b.textContent = 'Abrir: ' + nombreDe(c, i); b.addEventListener('click', () => abrirJoyeria(c.id)); caja.append(b); });
-  if (agregando) { const x = document.createElement('button'); x.type = 'button'; x.className = 'btn'; x.textContent = 'Cancelar'; x.addEventListener('click', () => location.reload()); caja.append(x); }
-  form.append(caja);
+// Antes la conexión se guardaba sin distinguir la app. Si quedó una, se pregunta una vez si es la de esta joyería.
+async function ofrecerVieja(v) {
+  const caja = document.createElement('div'); caja.style.cssText = 'display:flex;flex-direction:column;gap:8px;padding:12px;border:1px solid var(--line);border-radius:10px;background:var(--accent-soft)';
+  const t = document.createElement('p'); t.textContent = 'Buscando la conexión que quedó guardada de antes…'; caja.append(t);
+  form.querySelector('p').insertAdjacentElement('afterend', caja);
+  let nombre = ''; try { const j = await rpc(v, {action: 'ping'}, 20000); nombre = j.hoja || ''; } catch (e) { /* sin red: se pregunta igual */ }
+  t.textContent = 'En este navegador quedó guardada una conexión de antes' + (nombre ? ' a la hoja "' + nombre + '"' : '') + '. ¿Es la de esta joyería? Si esta app es de otra joyería, elige "No" y conecta la hoja de esta.';
+  const si = document.createElement('button'); si.type = 'button'; si.className = 'btn pri'; si.style.setProperty('--tc', 'var(--accent)'); si.textContent = 'Sí, es la de esta joyería';
+  const no = document.createElement('button'); no.type = 'button'; no.className = 'btn'; no.textContent = 'No, esta es otra joyería';
+  si.addEventListener('click', () => { try { localStorage.removeItem(KEY_VIEJA); } catch (e) { /* nada */ } caja.remove(); conectar(v.url, v.token, true); });
+  no.addEventListener('click', () => { try { localStorage.setItem(KEY_NO, '1'); } catch (e) { /* nada */ } caja.remove(); $('#cxUrl').focus(); });
+  caja.append(si, no);
 }
 
 async function conectar(url, token, auto) {
@@ -376,11 +319,11 @@ async function conectar(url, token, auto) {
   const btn = $('#cxBtn'); btn.disabled = true; setMsg(auto ? 'Conectando…' : 'Conectando (la primera vez crea las hojas y puede tardar ~10 s)…', true);
   try {
     const j = await rpc({url, token}, {action: 'ping'}, 60000);
-    saveConn({url, token}, j.hoja);
+    saveConn({url, token});
     arrancar({url, token}, j.hoja);
   } catch (e) {
     if (auto && e instanceof ErrRed) { arrancar({url, token}, ''); }   // sin internet al abrir: se trabaja con la copia guardada en este equipo
-    else { setMsg(e.message); showLogin(true); pintarLogin(false); if (auto) { $('#cxUrl').value = url; $('#cxTok').value = ''; } }
+    else { setMsg(e.message); showLogin(true); if (auto) { $('#cxUrl').value = url; $('#cxTok').value = ''; } }
   } finally { btn.disabled = false; }
 }
 
@@ -401,10 +344,11 @@ function main() {
       if (o && URL_RE.test(o.u) && o.t) { $('#cxUrl').value = o.u; conectar(o.u, o.t, false); return; }
     } catch (e) { /* enlace dañado: sigue el flujo normal */ }
   }
-  let agregando = false;
-  try { agregando = sessionStorage.getItem('facturero_agregar') === '1'; sessionStorage.removeItem('facturero_agregar'); } catch (e) { /* nada */ }
   const c = loadConn();
-  if (c && !agregando) { showLogin(true); conectar(c.url, c.token, true); return; }
-  showLogin(true); pintarLogin(agregando); $('#cxUrl').focus();
+  if (c) { showLogin(true); conectar(c.url, c.token, true); return; }
+  showLogin(true);
+  const v = leerVieja(); let no = false; try { no = localStorage.getItem(KEY_NO) === '1'; } catch (e) { /* nada */ }
+  if (v && !no) { ofrecerVieja(v); return; }
+  $('#cxUrl').focus();
 }
 main();
