@@ -74,7 +74,9 @@ function pendGram(d){
 function calc(d){
   const o={nac:0,ita:0,mat:0,cha:0,matN:0,matI:0,chaN:0,chaI:0,sin:0,gramos:0,total:0,lineas:[]};
   (d.lineas||[]).forEach(l=>{
-    const g=num(l.gramos),cant=l.cant===''||l.cant==null?1:(num(l.cant)||1);
+    const cant=l.cant===''||l.cant==null?1:(num(l.cant)||1);
+    // Solo el formulario trae gmodo: allí lo escrito puede ser "gramos de cada pieza". Las facturas guardadas ya traen el total de la línea.
+    const pp=d.gmodo==='pieza'&&cant>1,g0=num(l.gramos),g=pp?r2(g0*cant):g0,gxp=pp?g0:(num(l.gxp)||0);
     let precio=money(l.precio),pm=l.pm||(d.modo==='gramo'?'g':'u');
     if(d.tipo==='venta'&&money(l.precioG)>0){precio=money(l.precioG);pm='g';}
     const cl=d.tipo==='compra'?(l.clase||'Producto'):'Producto';
@@ -87,7 +89,7 @@ function calc(d){
     else if(cl==='Chatarra'){o.cha+=g;if(l.oro==='Nacional')o.chaN+=g;else if(l.oro==='Italiano')o.chaI+=g;}
     else if(l.oro==='Nacional') o.nac+=g; else if(l.oro==='Italiano') o.ita+=g; else o.sin+=g;
     o.gramos+=g; o.total+=total;
-    o.lineas.push({codigo:l.codigo||'',detalle:l.detalle||'',clase:cl,oro:l.oro||'',cant:cant,gramos:g,precio:precio,pm:pm,total:total});
+    o.lineas.push({codigo:l.codigo||'',detalle:l.detalle||'',clase:cl,oro:l.oro||'',cant:cant,gramos:g,gxp:gxp,precio:precio,pm:pm,total:total});
   });
   o.total=Math.round(o.total*100)/100;
   return o;
@@ -124,8 +126,11 @@ function ticketInner(d,cfg,o){
     bits.push(fG(l.gramos)+' g');
     h+='<div class="it"><div class="r1">'+(l.codigo?'['+esc(l.codigo)+'] ':'')+esc(l.detalle||'Sin detalle')+'</div>';
     h+='<div class="r2"><span>'+esc(bits.join(' · '))+'</span><span>'+(d.tipo==='pasamano'?'':'<b>'+fM(l.total)+'</b>')+'</span></div>';
-    if(d.tipo==='pasamano'){if(l.cant>1)h+='<div class="r2 sm"><span>'+l.cant+' piezas</span></div>';}
-    else if(l.precio>0)h+='<div class="r2 sm"><span>'+(l.pm==='g'?fG(l.gramos)+' g x '+fM(l.precio)+' por g':l.cant+' x '+fM(l.precio))+'</span></div>';
+    if(d.tipo==='pasamano'){if(l.cant>1)h+='<div class="r2 sm"><span>'+l.cant+' piezas'+(l.gxp?' de '+fG(l.gxp)+' g':'')+'</span></div>';}
+    else{
+      if(l.gxp&&l.cant>1)h+='<div class="r2 sm"><span>'+l.cant+' piezas de '+fG(l.gxp)+' g</span></div>';
+      if(l.precio>0)h+='<div class="r2 sm"><span>'+(l.pm==='g'?fG(l.gramos)+' g x '+fM(l.precio)+' por g':l.cant+' x '+fM(l.precio))+'</span></div>';
+    }
     h+='</div>';
   });
   h+='<hr>';
@@ -174,7 +179,8 @@ function ticketFile(d,cfg){
 }
 
 /* ---------- Estado ---------- */
-const S={invSel:null,invF:'stock',pagado:'no',abFor:null,abSig:'',abBusy:false,tipo:'venta',modo:'pieza',sentido:'entrego',lines:[],db:null,dl:null,cfg:{},docs:new Map(),cierres:new Map(),clSig:'',loaded:false,view:'nueva',fechaEdit:false,sel:null,per:'mes',cfgDirty:false,busy:false,holder:'h'+Math.random().toString(36).slice(2,10)};
+const S={gmodo:'pieza',invSel:null,invF:'stock',pagado:'no',abFor:null,abSig:'',abBusy:false,tipo:'venta',modo:'pieza',sentido:'entrego',lines:[],db:null,dl:null,cfg:{},docs:new Map(),cierres:new Map(),clSig:'',loaded:false,view:'nueva',fechaEdit:false,sel:null,per:'mes',cfgDirty:false,busy:false,holder:'h'+Math.random().toString(36).slice(2,10)};
+const gLabel=()=>S.gmodo==='pieza'?'Gramos c/u *':'Gramos tot. *';
 const newLine=prev=>({codigo:'',detalle:'',clase:'Producto',oro:prev?prev.oro:'',cant:'',gramos:'',precio:'',precioG:'',total:''});
 const vacia=l=>!String(l.codigo).trim()&&!String(l.detalle).trim()&&!num(l.gramos)&&!money(l.precio)&&!money(l.precioG)&&!money(l.total);
 const gramosReq=l=>!(S.tipo==='venta'&&isServ(l));
@@ -192,7 +198,7 @@ function readForm(){
   const d={tipo:t,tercero:{nombre:v('tNombre'),doc:t==='pasamano'?'':v('tDoc'),tel:v('tTel'),dir:t==='pasamano'?'':v('tDir'),ciudad:v('tCiudad')},notas:v('fNotas'),lineas:S.lines.map(l=>Object.assign({},l))};
   if(t==='pasamano'){d.sentido=S.sentido;d.valor=r2(money($('#pValor').value));d.medio=$('#pMedio').value;d.plazo=$('#pPlazo').value;d.pagado=S.pagado==='si';d.pagos=d.pagado&&S.pagoEd?S.pagoEd.values():[];}
   else{d.pagos=S.pagoEd?S.pagoEd.values():[];d.modo=S.modo;}
-  d.vendedor=v('tVend');
+  d.vendedor=v('tVend');d.gmodo=S.gmodo;
   return d;
 }
 function refreshPreview(){
@@ -233,7 +239,7 @@ function setPagado(v){S.pagado=v;$('#f').dataset.pagado=v;$$('#pagoSeg button').
 function buildLines(){
   const box=$('#lines');box.dataset.tipo=S.tipo;box.replaceChildren();
   const hd=el('div',{class:'lh'});
-  [['c-codigo',S.tipo==='venta'?'Código *':'Código'],['c-detalle','Producto'],['c-clase','Clase'],['c-oro','Oro'],['c-cant','Cant.'],['c-gramos','Gramos *'],['c-precio',priceLabel()],['c-preciog','Precio por g'],['c-total','Precio total']].forEach(x=>hd.append(el('div',{class:'cell '+x[0],text:x[1]})));
+  [['c-codigo',S.tipo==='venta'?'Código *':'Código'],['c-detalle','Producto'],['c-clase','Clase'],['c-oro','Oro'],['c-cant','Cant.'],['c-gramos',gLabel()],['c-precio',priceLabel()],['c-preciog','Precio por g'],['c-total','Precio total']].forEach(x=>hd.append(el('div',{class:'cell '+x[0],text:x[1]})));
   hd.append(el('div'));box.append(hd);
   S.lines.forEach((l,i)=>box.append(lineRow(l,i)));
   updateTotals();
@@ -258,7 +264,7 @@ function lineRow(l,i){
   row.append(el('label',{class:'cell c-oro'},[el('span',{class:'lab',text:'Oro'}),so]));
   syncOro();
   inp('cant','c-cant','Cant.',{inputmode:'numeric',placeholder:'1'});
-  inp('gramos','c-gramos','Gramos *',{inputmode:'decimal',placeholder:'0,00'});
+  inp('gramos','c-gramos',gLabel(),{inputmode:'decimal',placeholder:'0,00'});
   inp('precio','c-precio',priceLabel(),{inputmode:'decimal',placeholder:S.modo==='gramo'?'Por gramo':'Por unidad'});
   inp('precioG','c-preciog','Precio por g',{inputmode:'decimal',placeholder:'Por gramo'});
   inp('total','c-total','Precio total',{inputmode:'decimal',placeholder:'Se calcula'});
@@ -532,7 +538,7 @@ async function guardar(print){
     const stamp=S.fechaEdit?{fecha:$('#fFecha').value,hora:$('#fHora').value}:nowP();
     const c=calc(d);
     const doc={tipo:d.tipo,fecha:stamp.fecha,hora:stamp.hora,tercero:d.tercero,vendedor:d.vendedor,notas:d.notas,
-      lineas:c.lineas.filter(l=>l.detalle||l.codigo||l.gramos).map(l=>({codigo:l.codigo,detalle:l.detalle,clase:l.clase,oro:l.oro,cant:l.cant,gramos:l.gramos,precio:l.precio,pm:l.pm,total:l.total})),
+      lineas:c.lineas.filter(l=>l.detalle||l.codigo||l.gramos).map(l=>{const o={codigo:l.codigo,detalle:l.detalle,clase:l.clase,oro:l.oro,cant:l.cant,gramos:l.gramos,precio:l.precio,pm:l.pm,total:l.total};if(l.gxp)o.gxp=l.gxp;return o;}),
       gramosTotal:Math.round(c.gramos*100)/100,totalCOP:c.total};
     if(d.tipo==='pasamano'){doc.sentido=d.sentido;doc.valor=d.valor;doc.medio=d.medio;doc.plazo=d.plazo;doc.pagos=d.pagos.map(p=>Object.assign({},p,{fecha:stamp.fecha,hora:stamp.hora}));}
     else{doc.pagos=d.pagos;doc.modo=d.modo;}
@@ -1455,6 +1461,7 @@ function bind(){
   $('#btnDev').addEventListener('click',addDev);$('#btnDevTodo').addEventListener('click',devTodo);
   $('#btnAbSaldo').addEventListener('click',()=>{const d=S.sel&&S.docs.get(S.sel);if(d)$('#abValor').value=String(pendPas(d)||'');});
   $('#abForma').addEventListener('change',abCuentaVis);
+  $$('#gmodoSeg button').forEach(b=>b.addEventListener('click',()=>{S.gmodo=b.dataset.g;$$('#gmodoSeg button').forEach(x=>x.setAttribute('aria-pressed',String(x===b)));msg('lnMsg','');buildLines();refreshPreview();}));
   $$('#modoSeg button').forEach(b=>b.addEventListener('click',()=>{S.modo=b.dataset.modo;S.lines.forEach(l=>{l.precio='';l.precioG='';l.total='';});$$('#modoSeg button').forEach(x=>x.setAttribute('aria-pressed',String(x===b)));buildLines();refreshPreview();}));
   $('#btnAdd').addEventListener('click',()=>{const k=primeraSinGramos();if(k>=0){msg('lnMsg','Línea '+(k+1)+': escribe los gramos antes de agregar otra línea. Son obligatorios.','err');marcar(k,'gramos');return;}msg('lnMsg','');S.lines.push(newLine(S.lines[S.lines.length-1]));buildLines();refreshPreview();const ins=$$('#lines .ln');const last=ins[ins.length-1];if(last)$('input',last).focus();});
   ['tNombre','tDoc','tTel','tDir','tCiudad','tVend','fNotas','fFecha','fHora'].forEach(id=>{$('#'+id).addEventListener('input',refreshPreview);$('#'+id).addEventListener('change',refreshPreview);});
