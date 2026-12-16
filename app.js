@@ -179,8 +179,8 @@ function ticketFile(d,cfg){
 }
 
 /* ---------- Estado ---------- */
-const S={gmodo:'pieza',invSel:null,invF:'stock',pagado:'no',abFor:null,abSig:'',abBusy:false,tipo:'venta',modo:'pieza',sentido:'entrego',lines:[],db:null,dl:null,cfg:{},docs:new Map(),cierres:new Map(),clSig:'',loaded:false,view:'nueva',fechaEdit:false,sel:null,per:'mes',cfgDirty:false,busy:false,holder:'h'+Math.random().toString(36).slice(2,10)};
-const gLabel=()=>S.gmodo==='pieza'?'Gramos c/u *':'Gramos tot. *';
+const S={gmodo:'total',invSel:null,invF:'stock',pagado:'no',abFor:null,abSig:'',abBusy:false,tipo:'venta',modo:'pieza',sentido:'entrego',lines:[],db:null,dl:null,cfg:{},docs:new Map(),cierres:new Map(),clSig:'',loaded:false,view:'nueva',fechaEdit:false,sel:null,per:'mes',cfgDirty:false,busy:false,holder:'h'+Math.random().toString(36).slice(2,10)};
+const gLabel=()=>S.gmodo==='pieza'?'Gramos c/u *':'Gramos *';
 const newLine=prev=>({codigo:'',detalle:'',clase:'Producto',oro:prev?prev.oro:'',cant:'',gramos:'',precio:'',precioG:'',total:''});
 const vacia=l=>!String(l.codigo).trim()&&!String(l.detalle).trim()&&!num(l.gramos)&&!money(l.precio)&&!money(l.precioG)&&!money(l.total);
 const gramosReq=l=>!(S.tipo==='venta'&&isServ(l));
@@ -467,6 +467,7 @@ function setTipo(t){
 function limpiar(keepMsg){
   ['tNombre','tDoc','tTel','tDir','tCiudad','fNotas'].forEach(id=>{$('#'+id).value='';});
   S.pagoEd.reset();['pValor','pMedio','pPlazo'].forEach(id=>{$('#'+id).value='';});
+  S.gmodo='total';$$('#gmodoSeg button').forEach(x=>x.setAttribute('aria-pressed',String(x.dataset.g==='total')));
   S.lines=[newLine()];S.fechaEdit=false;$('#dtEdit').style.display='none';$('#dtAuto').style.display='';
   buildLines();setPagado('no');refreshPreview();if(!keepMsg)msg('msg','');msg('lnMsg','');
 }
