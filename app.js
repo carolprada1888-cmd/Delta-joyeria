@@ -858,7 +858,7 @@ function pasPend(){
   return {ls:ls,cob:cob,pag:pag,tc:sum(cob),tp:sum(pag)};
 }
 function agg(ds){
-  const z=()=>({nac:0,ita:0,g:0,cop:0});
+  const z=()=>({nac:0,ita:0,g:0,cop:0,cn:0,ci:0});
   const A={ven:z(),com:z(),mat:z(),cha:z(),pe:z(),pr:z(),anul:0,n:0,days:{},cash:new Map(),entra:0,sale:0,entraEf:0,saleEf:0};
   ds.forEach(d=>{
     if(d.anulada){A.anul++;return;}A.n++;
@@ -868,7 +868,7 @@ function agg(ds){
       let b=null;
       if(d.tipo==='venta')b=A.ven;else if(d.tipo==='compra')b=cl==='Material'?A.mat:cl==='Chatarra'?A.cha:A.com;else b=d.sentido==='recibo'?A.pr:A.pe;
       b.g+=g;b.cop+=tot;
-      if(l.oro==='Nacional')b.nac+=g;else if(l.oro==='Italiano')b.ita+=g;
+      if(l.oro==='Nacional'){b.nac+=g;b.cn+=tot;}else if(l.oro==='Italiano'){b.ita+=g;b.ci+=tot;}
       if(d.tipo==='venta'){if(l.oro==='Nacional')day.vN+=g;else if(l.oro==='Italiano')day.vI+=g;day.ven+=tot;}
       if(d.tipo==='compra'){
         if(cl==='Material')day.mat+=g;else if(cl==='Chatarra')day.cha+=g;
@@ -1241,6 +1241,16 @@ function renderConta(){
     R('<b>Gran total comprado</b> (productos + pasamano + material + chatarra)',{nac:tc.nac+A.mat.nac+A.cha.nac,ita:tc.ita+A.mat.ita+A.cha.ita,g:tc.g+A.mat.g+A.cha.g,cop:tc.cop+A.mat.cop+A.cha.cop})+
     R('Pasamano entregado (aparte)',A.pe)+R('Devuelto por joyerías (pasamano entregado)',DV)+'</tbody>';
   $('#cNote').textContent=A.n+' facturas'+(A.anul?' ('+A.anul+' anuladas no cuentan)':'')+'. Un pasamano recibido cuenta como compra: sus gramos (nacional / italiano) y su valor suman al total comprado y a la tabla por día. El pasamano entregado se muestra aparte y no cuenta como venta. En material y chatarra, los gramos sin oro elegido suman en el total pero no en nacional ni italiano.';
+  {
+    const pct=v=>(v*100).toFixed(2).replace('.',',')+' %';
+    const sec=(tit,b)=>{
+      const gT=b.nac+b.ita,cT=b.cn+b.ci;
+      const f=(lab,g,c,bold)=>{const r='<tr><td>'+lab+'</td><td class="num">'+fG(g)+' g</td><td class="num">'+(g>0.004?fM(c/g)+' / g':'—')+'</td><td class="num">'+fM(c)+'</td><td class="num">'+(cT>0.004?pct(c/cT):'—')+'</td></tr>';return bold?r.replace(/<td/g,'<td style="font-weight:700"'):r;};
+      return '<tr><td colspan="5" style="font-weight:700;padding-top:10px">'+tit+'</td></tr>'+f('Oro Nacional',b.nac,b.cn)+f('Oro Italiano',b.ita,b.ci)+f('Total general',gT,cT,true);
+    };
+    $('#cProm').innerHTML='<thead><tr><th>Tipo de oro</th><th class="num">Gramos totales</th><th class="num">Precio promedio final</th><th class="num">Dinero correspondiente</th><th class="num">% del total</th></tr></thead><tbody>'+sec('Vendido',A.ven)+sec('Comprado (productos con precio)',A.com)+'</tbody>';
+    $('#cPromNote').textContent='Precio promedio = dinero ÷ gramos de esas mismas líneas, por tipo de oro. Sigue el período que elegiste arriba (para un solo día, elige Hoy o Rango). Ventas del período: '+fM(A.ven.cop)+' en total; la tabla solo suma lo que tiene oro nacional o italiano, sin servicios ni piezas sin tipo de oro. Los pasamanos, el material y la chatarra no entran en Comprado.';
+  }
   const days=Object.keys(A.days).sort().reverse();
   const sp=(t,n,i)=>fG(t)+((n||i)?'<span class="sub">Nac. '+fG(n)+' · Ita. '+fG(i)+'</span>':'');
   let h='<thead><tr><th>Fecha</th><th class="num">Vendido nac.</th><th class="num">Vendido ita.</th><th class="num">Comprado nac.</th><th class="num">Comprado ita.</th><th class="num">Material</th><th class="num">Chatarra</th><th class="num">Ventas</th><th class="num">Compras</th></tr></thead><tbody>';

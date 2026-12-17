@@ -173,13 +173,21 @@ function crearDb(conn) {
   // Hojas legibles (Facturas, Contabilidad…): se actualizan aparte, sin hacer esperar al guardado.
   let proyEnCurso = false, proyOtra = false, proyTm = 0, proyPend = false, estadoProy = () => {};
   const proyectar = async todo => {
-    if (proyEnCurso) { proyOtra = true; return; }
+    if (proyEnCurso) { proyOtra = true; return {ok: false, ocupado: true}; }
     proyEnCurso = true; proyPend = true; estadoProy('trabajando');
+    let res = {ok: true, problemas: 0, ultimo: ''};
     try {
-      for (let i = 0; i < 40; i++) { const r = await rpc(conn, {action: 'proyectar', todo: todo && i === 0 ? true : undefined}, 120000); if (!r.mas) break; }
-      proyPend = false; estadoProy('ok');
-    } catch (e) { estadoProy('error', e.message); }
+      for (let i = 0; i < 40; i++) {
+        const r = await rpc(conn, {action: 'proyectar', todo: todo && i === 0 ? true : undefined}, 120000);
+        res.problemas += Number(r.problemas) || 0; if (r.ultimoProblema) res.ultimo = r.ultimoProblema;
+        if (!r.mas) break;
+      }
+      proyPend = false;
+      if (res.problemas) estadoProy('error', res.problemas + ' documento(s) no se pudieron pasar a las hojas (' + res.ultimo + '). Mira la hoja "Problemas de hojas" en tu Google Sheet.', 'problemas');
+      else estadoProy('ok');
+    } catch (e) { res = {ok: false, error: e.message}; estadoProy('error', e.message); }
     finally { proyEnCurso = false; if (proyOtra) { proyOtra = false; pedirProyeccion(); } }
+    return res;
   };
   function pedirProyeccion() { proyPend = true; clearTimeout(proyTm); proyTm = setTimeout(() => proyectar(false), 900); }
 
@@ -269,7 +277,8 @@ function arrancar(conn, nombreHoja) {
   showLogin(false);
   document.body.classList.add('standalone');
   const chip = $('#shStat');
-  const proy = (e, m) => { if (!chip) return; if (e === 'ok') { chip.hidden = true; chip.textContent = ''; return; } chip.hidden = false; chip.className = 'shs' + (e === 'error' ? ' bad' : ''); chip.textContent = e === 'error' ? 'Hojas: reintentar' : 'Hojas: actualizando…'; chip.title = m || ''; };
+  let proyDijo = false;
+  const proy = (e, m, k) => { if (!chip) return; if (e === 'ok') { chip.hidden = true; chip.textContent = ''; if (proyDijo) { proyDijo = false; say(''); } return; } chip.hidden = false; chip.className = 'shs' + (e === 'error' ? ' bad' : ''); chip.textContent = e === 'error' ? (k === 'problemas' ? 'Hojas: con problemas' : 'Hojas: reintentar') : 'Hojas: actualizando…'; chip.title = m || ''; if (e === 'error' && m) { proyDijo = true; say('Las hojas de Google no están al día: ' + m, 'err'); } };
   D.onProy(proy);
   const dot = $('#dot'), cn = $('#conn');
   D.onEstado((e, m) => {
@@ -284,7 +293,14 @@ function arrancar(conn, nombreHoja) {
   if (info) info.textContent = 'Conectado' + (nombreHoja ? ' a la hoja "' + nombreHoja + '"' : '') + '.';
   const on = (id, fn) => { const b = $(id); if (b) b.addEventListener('click', fn); };
   on('#btnCxSync', async () => { say('Sincronizando…'); try { await D.sync(); say('Datos al día.', 'ok'); } catch (e) { say(e.message, 'err'); } });
-  on('#btnCxRebuild', async () => { say('Reconstruyendo las hojas… puede tardar un poco.'); try { await D.proyectar(true); say('Hojas reconstruidas.', 'ok'); } catch (e) { say(e.message, 'err'); } });
+  on('#btnCxRebuild', async () => {
+    say('Reconstruyendo las hojas… puede tardar un poco.');
+    const r = await D.proyectar(true);
+    if (r.ocupado) say('Ya hay una actualización en curso. Espera unos segundos y vuelve a intentar.', 'err');
+    else if (!r.ok) say('No se pudieron reconstruir las hojas: ' + r.error, 'err');
+    else if (r.problemas) say(r.problemas + ' documento(s) no se pudieron pasar a las hojas (' + r.ultimo + '). Mira la hoja "Problemas de hojas".', 'err');
+    else say('Hojas reconstruidas.', 'ok');
+  });
   on('#btnCxCopy', async () => {
     const t = location.origin + location.pathname + '#c=' + btoa(unescape(encodeURIComponent(JSON.stringify({u: conn.url, t: conn.token}))));
     try { await navigator.clipboard.writeText(t); say('Enlace copiado. Quien lo tenga puede ver y cambiar todas tus facturas: envíalo solo a tus equipos.', 'ok'); }
@@ -296,7 +312,7 @@ function arrancar(conn, nombreHoja) {
     await D.borrarCache(); location.reload();
   });
   window.__cx = D;
-  const s = document.createElement('script'); s.src = 'app.js?v=ff9ad03e'; document.body.append(s);
+  const s = document.createElement('script'); s.src = 'app.js?v=59b9055f'; document.body.append(s);
   D.iniciar();
 }
 
