@@ -1241,16 +1241,25 @@ function renderConta(){
     R('<b>Gran total comprado</b> (productos + pasamano + material + chatarra)',{nac:tc.nac+A.mat.nac+A.cha.nac,ita:tc.ita+A.mat.ita+A.cha.ita,g:tc.g+A.mat.g+A.cha.g,cop:tc.cop+A.mat.cop+A.cha.cop})+
     R('Pasamano entregado (aparte)',A.pe)+R('Devuelto por joyerías (pasamano entregado)',DV)+'</tbody>';
   $('#cNote').textContent=A.n+' facturas'+(A.anul?' ('+A.anul+' anuladas no cuentan)':'')+'. Un pasamano recibido cuenta como compra: sus gramos (nacional / italiano) y su valor suman al total comprado y a la tabla por día. El pasamano entregado se muestra aparte y no cuenta como venta. En material y chatarra, los gramos sin oro elegido suman en el total pero no en nacional ni italiano.';
-  {
+  try{ // la tabla de promedio nunca debe impedir que se pinte el resto de Contabilidad (p. ej. con un index.html viejo sin sus elementos)
+    if(!$('#cProm')){
+      const kp=$('#kpisStock');
+      if(kp){
+        const h2=document.createElement('h2'); h2.style.marginTop='20px'; h2.textContent='Precio promedio por gramo (del período)';
+        const w=document.createElement('div'); w.className='tblwrap'; const t=document.createElement('table'); t.className='tbl'; t.id='cProm'; w.appendChild(t);
+        const n=document.createElement('p'); n.className='note'; n.id='cPromNote';
+        kp.after(h2,w,n);
+      }
+    }
     const pct=v=>(v*100).toFixed(2).replace('.',',')+' %';
     const sec=(tit,b)=>{
       const gT=b.nac+b.ita,cT=b.cn+b.ci;
       const f=(lab,g,c,bold)=>{const r='<tr><td>'+lab+'</td><td class="num">'+fG(g)+' g</td><td class="num">'+(g>0.004?fM(c/g)+' / g':'—')+'</td><td class="num">'+fM(c)+'</td><td class="num">'+(cT>0.004?pct(c/cT):'—')+'</td></tr>';return bold?r.replace(/<td/g,'<td style="font-weight:700"'):r;};
       return '<tr><td colspan="5" style="font-weight:700;padding-top:10px">'+tit+'</td></tr>'+f('Oro Nacional',b.nac,b.cn)+f('Oro Italiano',b.ita,b.ci)+f('Total general',gT,cT,true);
     };
-    $('#cProm').innerHTML='<thead><tr><th>Tipo de oro</th><th class="num">Gramos totales</th><th class="num">Precio promedio final</th><th class="num">Dinero correspondiente</th><th class="num">% del total</th></tr></thead><tbody>'+sec('Vendido',A.ven)+sec('Comprado (productos con precio)',A.com)+'</tbody>';
-    $('#cPromNote').textContent='Precio promedio = dinero ÷ gramos de esas mismas líneas, por tipo de oro. Sigue el período que elegiste arriba (para un solo día, elige Hoy o Rango). Ventas del período: '+fM(A.ven.cop)+' en total; la tabla solo suma lo que tiene oro nacional o italiano, sin servicios ni piezas sin tipo de oro. Los pasamanos, el material y la chatarra no entran en Comprado.';
-  }
+    if($('#cProm'))$('#cProm').innerHTML='<thead><tr><th>Tipo de oro</th><th class="num">Gramos totales</th><th class="num">Precio promedio final</th><th class="num">Dinero correspondiente</th><th class="num">% del total</th></tr></thead><tbody>'+sec('Vendido',A.ven)+sec('Comprado (productos con precio)',A.com)+'</tbody>';
+    if($('#cPromNote'))$('#cPromNote').textContent='Precio promedio = dinero ÷ gramos de esas mismas líneas, por tipo de oro. Sigue el período que elegiste arriba (para un solo día, elige Hoy o Rango). Ventas del período: '+fM(A.ven.cop)+' en total; la tabla solo suma lo que tiene oro nacional o italiano, sin servicios ni piezas sin tipo de oro. Los pasamanos, el material y la chatarra no entran en Comprado.';
+  }catch(e){}
   const days=Object.keys(A.days).sort().reverse();
   const sp=(t,n,i)=>fG(t)+((n||i)?'<span class="sub">Nac. '+fG(n)+' · Ita. '+fG(i)+'</span>':'');
   let h='<thead><tr><th>Fecha</th><th class="num">Vendido nac.</th><th class="num">Vendido ita.</th><th class="num">Comprado nac.</th><th class="num">Comprado ita.</th><th class="num">Material</th><th class="num">Chatarra</th><th class="num">Ventas</th><th class="num">Compras</th></tr></thead><tbody>';
